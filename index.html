@@ -1,61 +1,175 @@
-<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Beam Spectrum · 振动频谱</title>
-<style>
-body{background:#f0f5f6;color:#123248;font:16px system-ui;margin:6vh auto;width:min(92%,960px)}
-main{background:white;padding:4%;border-radius:18px}button,select,input{font:inherit;padding:8px;border:1px solid #bacbd0;border-radius:7px;max-width:90%}button{background:#08675e;color:white;cursor:pointer}label{display:inline-block;margin:8px 10px 8px 0}canvas{width:100%}small{letter-spacing:2px;color:#08675e}input[type=number]{width:95px}
-</style>
-<small>BEAM SPECTRUM　 /　 OFFLINE</small><h1>振动频谱分析</h1>
-<main><input type=file id=file accept=".csv,.txt"> <button id=demo>载入示例</button>
-<p>选择带表头的逗号分隔文件，时间单位为秒。数据仅在本机处理。</p>
-<label>时间 <select id=time></select></label><label>信号 <select id=signal></select></label>
-<label>起点 <input type=number id=start step=any></label><label>终点 <input type=number id=end step=any></label>
-<button id=run>计算频谱</button>
-<h2 id=result></h2><canvas width=1200 height=400 id=plot></canvas>
-<button id=save disabled>导出频谱 CSV</button>　去均值 · Hann 窗 · 单边峰值幅度</main>
-<script src="fft.js"></script><script>
-const $=id=>document.getElementById(id),ctx=$('plot').getContext('2d')
-let rows=[],csv=''
-function clearPlot(){
- ctx.clearRect(0,0,1200,400);$('save').disabled=true;$('result').textContent='参数已变化，请重新计算'
-}
-function load(data){
- clearPlot()
- const lines=data.trim().split(/\r?\n/),names=lines.shift().split(',')
- rows=lines.map(l=>l.split(',').map(v=>v.trim()?Number(v):NaN))
- for(const id of ['time','signal'])$(id).replaceChildren(...names.map((v,i)=>new Option(v,i)))
- $('signal').selectedIndex=1
- $('start').value=$('end').value=''
- run()
-}
-function run(){
- clearPlot()
- try{
- const t=[],y=[]
- for(const row of rows){
- const x=row[$('time').value]
- if(!Number.isFinite(x))throw Error('请检查时间列')
- if(($('start').value&&x<+$('start').value)||($('end').value&&x>+$('end').value))continue
- t.push(x);y.push(row[$('signal').value])
- }
- const {amp,df,peak}=spectrum(t,y),max=amp[peak]
- $('result').textContent=max?'主峰 '+(peak*df).toFixed(3)+' Hz　幅值 '+max.toPrecision(5):'无交流分量'
- ctx.font='21px system-ui';ctx.fillStyle='#314e60'
- for(let i=0;i<=4;i++){
- ctx.fillText((max*i/4).toPrecision(3),0,345-i*80)
- ctx.fillText((df*(amp.length-1)*i/4).toFixed(1)+' Hz',85+i*250,385)
- ctx.fillRect(105,340-i*80,1030,1)
- }
- ctx.beginPath();ctx.strokeStyle='#008478';ctx.lineWidth=2
- for(let i=1;i<amp.length;i++)ctx.lineTo(105+1000*i/(amp.length-1),340-320*amp[i]/(max||1))
- ctx.stroke()
- csv='frequency_Hz,amplitude\n'+amp.map((v,i)=>[i*df,v].join(',')).join('\n')
- $('save').disabled=false
- }catch(e){$('result').textContent=e.message}
-}
-$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='spectrum.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-$('file').onchange=async e=>{if(e.target.files.length)load(await e.target.files[0].text())}
-$('run').onclick=run
-for(const id of ['start','end','signal','time'])$(id).oninput=clearPlot
-$('demo').onclick=()=>load('t,beam_a\n'+Array.from({length:2048},(_,i)=>[i/512,2*Math.sin(2*Math.PI*18*i/512)+.4*Math.sin(2*Math.PI*46*i/512)]).join('\n'))
-$('demo').click()
-</script></html>
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Beam Spectrum · 振动分析</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #eef3f5;
+      color: #172f44;
+      font: 15px system-ui;
+      margin: 32px auto;
+      width: min(94%, 1120px);
+    }
+    header,
+    nav,
+    section,
+    article {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header,
+    section {
+      justify-content: space-between;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 25px;
+    }
+    h2 {
+      font-size: 16px;
+    }
+    main,
+    aside {
+      background: white;
+      padding: 20px;
+      border-radius: 14px;
+      margin-top: 16px;
+      border: 1px solid #dce5ea;
+    }
+    button,
+    select,
+    input,
+    .upload {
+      font: inherit;
+      color: inherit;
+      background: white;
+      border: 1px solid #ccd9df;
+      border-radius: 7px;
+      padding: 8px 12px;
+      max-width: 100%;
+    }
+    button,
+    .upload {
+      cursor: pointer;
+    }
+    button:hover {
+      background: #edf8f6;
+    }
+    .upload,
+    #run {
+      background: #006b60;
+      color: white;
+      border-color: #006b60;
+    }
+    button:disabled {
+      opacity: 0.46;
+      cursor: default;
+    }
+    input {
+      width: 112px;
+    }
+    select {
+      max-width: 150px;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 205px;
+    }
+    small,
+    p {
+      color: #526a7d;
+    }
+    small {
+      font-size: 13px;
+    }
+    #status {
+      margin: 12px 0;
+      overflow-wrap: anywhere;
+    }
+    article {
+      padding: 9px 0;
+      border-top: 1px solid #e3eaef;
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+    article strong {
+      flex: 1;
+      min-width: 130px;
+    }
+    #wave {
+      height: 172px;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    #result {
+      font-weight: 650;
+      color: #006b60;
+    }
+    #name {
+      overflow-wrap: anywhere;
+    }
+    label {
+      max-width: 100%;
+    }
+  </style>
+  <header>
+    <h1>Beam Spectrum <small>振动分析 · 离线版</small></h1>
+    <nav>
+      <button id="demo">双频示例</button
+      ><button class="upload" id="open">打开 CSV</button
+      ><input type="file" id="file" accept=".csv,.txt" hidden />
+    </nav>
+  </header>
+  <aside>
+    <nav>
+      <b id="name"></b
+      ><label
+        >时间
+        <select id="time"></select></label
+      ><label
+        >信号
+        <select id="signal"></select
+      ></label>
+    </nav>
+    <p id="status" role="status"></p>
+    <section>
+      <h2>时域波形</h2>
+      <small>横轴为秒 · 拖动选择区间</small>
+    </section>
+    <canvas id="wave"></canvas>
+    <nav>
+      <label>起点 <input type="number" id="start" step="any" /></label
+      ><label>终点 <input type="number" id="end" step="any" /></label>
+      <button id="run">重新计算</button><button id="auto">自动选窗</button
+      ><button id="full">全段</button>
+    </nav>
+  </aside>
+  <main>
+    <section>
+      <h2>单边幅度谱 / Hz</h2>
+      <span id="result"></span><small>去均值 · Hann 窗</small>
+    </section>
+    <canvas id="plot"></canvas>
+    <div id="groups"></div>
+    <nav>
+      <button id="pin">保留当前组</button><button id="save">导出频谱 CSV</button
+      ><small>保留后可打开其他文件对比，最多保留 3 组。刷新页面后清空。</small>
+    </nav>
+  </main>
+  <script src="fft.js"></script>
+  <script src="analysis.js"></script>
+  <script src="app.js"></script>
+</html>

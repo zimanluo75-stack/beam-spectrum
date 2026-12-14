@@ -1,0 +1,60 @@
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/)
+  const names = lines
+    .shift()
+    .split(',')
+    .map((s) => s.trim())
+  if (
+    names.length < 2 ||
+    names.some((n) => !n) ||
+    new Set(names).size !== names.length
+  )
+    throw Error('需要至少两个名称不同的表头')
+  const rows = lines.map((line, i) => {
+    const fields = line.split(',')
+    if (fields.length !== names.length)
+      throw Error('第 ' + (i + 2) + ' 行列数不符')
+    return fields.map((s) => (s.trim() ? Number(s) : NaN))
+  })
+  return { names, rows }
+}
+
+// Find a contiguous run of strong, narrow-band blocks with similar amplitude.
+function suggest(t, y, fft) {
+  const size = 2 ** Math.floor(Math.log2(t.length / 12))
+  if (size < 32) throw Error('自动选窗至少需要 384 点')
+  const blocks = []
+  for (let i = 0; i + size <= t.length; i += size) {
+    const v = y.slice(i, i + size),
+      mean = v.reduce((s, x) => s + x, 0) / size
+    const ac = v.map((x) => x - mean)
+    const rms = Math.sqrt(ac.reduce((s, x) => s + x * x, 0) / size)
+    const { amp, peak } = fft(t.slice(i, i + size), v)
+    const power = (a) => a.reduce((s, x) => s + x * x, 0)
+    const clean =
+      peak >= 3 &&
+      amp[peak] > 0 &&
+      ac.every((x) => Math.abs(x) <= 3 * rms) &&
+      power(amp.slice(peak - 1, peak + 2)) > 0.65 * power(amp)
+    blocks.push({ rms, peak, clean })
+  }
+  const ref = Math.max(0, ...blocks.filter((b) => b.clean).map((b) => b.rms))
+  for (let i = 0; i < blocks.length; i++) {
+    const a = blocks[i]
+    if (!a.clean || a.rms < 0.5 * ref) continue
+    let j = i
+    while (j < blocks.length) {
+      const b = blocks[j]
+      if (
+        !b.clean ||
+        Math.abs(b.peak - a.peak) > 1 ||
+        Math.abs(b.rms / a.rms - 1) > 0.25
+      )
+        break
+      j++
+    }
+    if (j - i >= 3) return [t[i * size], t[j * size - 1]]
+  }
+  throw Error('未找到连续稳定的强振动，请手动选窗')
+}
+if (typeof module !== 'undefined') module.exports = { parseCSV, suggest }

@@ -1,19 +1,44 @@
-# Beam Spectrum | 振动频谱分析
+# Beam Spectrum · 离线振动频谱分析
 
-Open index.html in a modern browser with fft.js beside it. No installation, network connection or upload is required. The built-in synthetic example has an 18 Hz tone of amplitude 2 and a 46 Hz tone of amplitude 0.4.
+Compare vibration recordings locally in a modern browser. No server, account, or build step is required. The interface is in Chinese.
 
-打开 index.html，选择 CSV、时间列和信号列，按需填写起止秒数，点击计算频谱。导出的幅值与输入信号单位一致。
+![Synthetic two-tone example with a selected time window](preview.png)
+
+## 快速开始
+
+1. 下载并解压 [项目 ZIP](https://github.com/zimanluo75-stack/beam-spectrum/archive/refs/heads/main.zip)，保持文件在同一目录，打开 index.html。
+2. 内置示例以 512 Hz 采样。1 到 5 秒之间有两种振动，分别为 18 Hz（幅值 2）和 46 Hz（幅值 0.4）。点击「全段」并与「自动选窗」对照，观察低幅值背景对频谱的影响。
+3. 点击「打开 CSV」，选择时间列（秒）和信号列。拖动时域波形可直接计算选区，也可填写起止时间并点击「重新计算」。两端采样点均计入。
+4. 点击「保留当前组」，再打开另一个文件或调整信号、区间。最多可将当前组与另外三组叠加。刷新会清空保留组。
+5. 导出的 CSV 按图例从上到下编号，第一组是当前结果。每组保留自己的频率轴，按 group 和 frequency_Hz 读取。文件名与信号名未写入导出文件，请另行记录。
+
+请使用单位一致的信号。窗长不同会影响频率分辨率，比较峰值时尽量保持相近的分析时长。
 
 ## Input
-Plain comma-separated numeric data with one header row and no quoted fields. Select at least 16 rows. Time must increase in seconds with intervals within 1% of their mean. Example excerpt:
+
+Open index.html, load a CSV, select time and signal, then drag across the waveform. Pin a spectrum with 保留当前组 before switching files. Export with 导出频谱 CSV.
+
+Use unique headers, plain comma-separated fields without quoting, and at least 16 finite samples. Time in seconds must increase strictly. The FFT accepts sampling intervals within 1% of their mean. Example excerpt follows.
 
     time_s,beam_a
     0,0
     0.002,0.52
     0.004,0.91
 
-## Method and limits
-Subtract the mean, apply a symmetric Hann window, zero-pad to the next power of two and compute a radix-2 FFT. Divide magnitudes by the window sum and double interior bins. The chart and peak search exclude DC. CSV includes DC. Peak amplitude is not RMS. Off-bin tones can be underestimated. Zero padding does not improve physical resolution. Inspect stationarity before interpreting a peak.
+## 自动选窗的边界
 
-## Tests
-Run node test.js with Node 22 or later. Tests use synthetic data only.
+至少需要 384 点。算法将记录分成 12 至 23 个等长完整块，忽略末尾不足一块的部分。每块长度取不超过总点数除以 12 的最大 2 的幂。
+
+- 候选块主峰至少位于第 3 个非零频点，峰值及相邻两点占总谱幅值平方和的 65% 以上，去均值后绝对峰值不超过 3 倍 RMS。
+- 从前往后寻找至少 3 个连续候选块。首块 RMS 至少达到所有候选块最大 RMS 的一半。后续各块相对首块的 RMS 偏差不超过 25%，主峰位置相差不超过一个频点。
+- 选窗只参考当前信号。低频、多模态、变速和短时振动可能漏选。算法无法识别设备保护状态。请结合原始波形和试验记录复核，必要时手动覆盖建议。
+
+## Spectrum and tests
+
+Subtract the mean, apply a symmetric Hann window, zero-pad to the next power of two and compute a radix-2 FFT. Divide magnitudes by the window sum and double interior bins. The chart and peak search exclude DC. CSV includes DC. Amplitude is peak, not RMS. Off-bin peaks may be underestimated. Zero padding does not improve physical resolution.
+
+Run **node test.js** with Node 22 or later. Checks cover synthetic tones, DC, invalid sampling, CSV input and window selection. No experimental measurements are included.
+
+## License
+
+[MIT](LICENSE)

@@ -1,11 +1,50 @@
-const fft=require('./fft'),assert=require('node:assert/strict')
-const t=Array.from({length:2048},(_,i)=>i/512)
-const y=t.map(x=>10+2*Math.sin(36*Math.PI*x)+.4*Math.sin(92*Math.PI*x))
-const {amp,peak,df}=fft(t,y)
-assert.equal(peak*df,18)
-assert.ok(Math.abs(amp[peak]-2)<.00001)
-assert.ok(Math.abs(amp[46/df]-.4)<.00001)
-assert.equal(fft(t,t.map(()=>2)).amp[1],0)
-assert.throws(()=>fft(t.with(30,1),y))
-assert.equal(fft(t.slice(1),y.slice(1)).amp.length,1025)
-console.log('Passed',peak*df,amp[peak],amp[46/df])
+const fft = require('./fft'),
+  assert = require('node:assert/strict')
+const t = Array.from({ length: 2048 }, (_, i) => i / 512)
+const y = t.map(
+  (x) => 10 + 2 * Math.sin(36 * Math.PI * x) + 0.4 * Math.sin(92 * Math.PI * x),
+)
+const { amp, peak, df } = fft(t, y)
+assert.equal(peak * df, 18)
+assert.ok(Math.abs(amp[peak] - 2) < 0.00001)
+assert.ok(Math.abs(amp[46 / df] - 0.4) < 0.00001)
+assert.equal(
+  fft(
+    t,
+    t.map(() => 2),
+  ).amp[1],
+  0,
+)
+assert.throws(() => fft(t.with(30, 1), y))
+assert.equal(fft(t.slice(1), y.slice(1)).amp.length, 1025)
+console.log('Passed', peak * df, amp[peak], amp[46 / df])
+
+const { suggest, parseCSV } = require('./analysis')
+const times = Array.from({ length: 4096 }, (_, i) => i / 512)
+const burst = times.map((x) =>
+  x >= 1 && x < 5 ? Math.sin(36 * Math.PI * x) : 0,
+)
+assert.deepEqual(suggest(times, burst, fft), [1, 5 - 1 / 512])
+assert.throws(() =>
+  suggest(
+    times,
+    burst.map(() => 0),
+    fft,
+  ),
+)
+assert.throws(() =>
+  suggest(
+    times,
+    burst.map((_, i) => (i === 1000 ? 100 : 0)),
+    fft,
+  ),
+)
+assert.throws(() => suggest(t.slice(0, 128), y.slice(0, 128), fft))
+assert.throws(() => parseCSV('t,t\n0,1'))
+assert.throws(() => parseCSV('t,a\n0,1,2'))
+assert.deepEqual(parseCSV('\uFEFFt,a\r\n0,1\r\n1,2').rows, [
+  [0, 1],
+  [1, 2],
+])
+assert.ok(Number.isNaN(parseCSV('t,a\n0,').rows[0][1]))
+console.log('Window selection and CSV checks passed')
