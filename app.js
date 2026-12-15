@@ -49,6 +49,23 @@ function chart(id, series, x0, x1, min, max, shade) {
     for (let i = first; i < values.length; i++)
       ctx.lineTo(X(x(i)), Y(values[i]))
     ctx.stroke()
+    if (id === 'plot' && k === 0 && current && values[current.peak] > 0) {
+      const hz = x(current.peak),
+        px = X(hz),
+        py = Y(values[current.peak])
+      ctx.fillStyle = colors[0]
+      ctx.beginPath()
+      ctx.arc(px, py, 4, 0, 2 * Math.PI)
+      ctx.fill()
+      const sign = px > w / 2 ? -1 : 1
+      ctx.textAlign = sign === 1 ? 'left' : 'right'
+      ctx.fillText(
+        fmt(hz) + ' Hz',
+        px + sign * 9,
+        Math.max(12, py - 6),
+        Math.max(20, (w - left - right) / 2 - 8),
+      )
+    }
   })
 }
 function drawWave(shade) {
@@ -82,7 +99,40 @@ function same(g) {
 function groups() {
   return current ? [current, ...pinned.filter((g) => !same(g))] : pinned
 }
+function compareGroups() {
+  const options = pinned.filter((g) => !same(g))
+  $('compare').hidden = !current || !options.length
+  $('change').textContent = ''
+  if ($('compare').hidden) return
+  const select = $('baseline')
+  const previous = select.value
+  select.replaceChildren(
+    ...options.map(
+      (g) =>
+        new Option(
+          g.name + ' · ' + fmt(g.start) + '–' + fmt(g.end) + ' s',
+          g.id,
+        ),
+    ),
+  )
+  if (options.some((g) => String(g.id) === previous)) select.value = previous
+  const ref = options[select.selectedIndex]
+  const delta = attenuation(ref.rms, current.rms)
+  const note =
+    Math.abs(ref.fs / current.fs - 1) > 0.01 ? ' · 采样率不同，请核对带宽' : ''
+  $('change').textContent = delta
+    ? '当前相对基准衰减 ' +
+      fmt(delta.percent) +
+      '% · ' +
+      (current.rms === 0 ? '∞' : fmt(delta.db)) +
+      ' dB' +
+      note
+    : '基准 RMS 为零或数值无效，无法计算'
+}
+let nextId = 0
+$('baseline').onchange = compareGroups
 function render() {
+  compareGroups()
   drawWave(current && [current.start, current.end])
   const all = groups()
   chart(
@@ -102,7 +152,10 @@ function render() {
     const peak = g.amp[g.peak]
       ? fmt(g.peak * g.df) + ' Hz　幅值 ' + fmt(g.amp[g.peak])
       : '无交流分量'
-    row.append(label, fmt(g.start) + ' – ' + fmt(g.end) + ' s　' + peak)
+    row.append(
+      label,
+      fmt(g.start) + ' – ' + fmt(g.end) + ' s　' + peak + '　RMS ' + fmt(g.rms),
+    )
     if (g !== current || pinned.some(same)) {
       const remove = document.createElement('button')
       remove.textContent = g === current ? '取消保留' : '移除'
@@ -217,7 +270,7 @@ for (const id of ['time', 'signal']) $(id).onchange = columns
 for (const id of ['start', 'end'])
   $(id).oninput = () => fail(Error('参数已变更，请重新计算'))
 $('pin').onclick = () => {
-  pinned.push(current)
+  pinned.push({ ...current, id: ++nextId })
   current = { ...current }
   render()
 }

@@ -57,4 +57,13 @@ function suggest(t, y, fft) {
   }
   throw Error('未找到连续稳定的强振动，请手动选窗')
 }
-if (typeof module !== 'undefined') module.exports = { parseCSV, suggest }
+function attenuation(before, after) {
+  if (!(before > 0) || !(after >= 0) || !Number.isFinite(before + after))
+    return null
+  return {
+    percent: 100 * (1 - after / before),
+    db: 20 * Math.log10(before / after),
+  }
+}
+if (typeof module !== 'undefined')
+  module.exports = { parseCSV, suggest, attenuation }

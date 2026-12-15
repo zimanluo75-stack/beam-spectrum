@@ -48,3 +48,27 @@ assert.deepEqual(parseCSV('\uFEFFt,a\r\n0,1\r\n1,2').rows, [
 ])
 assert.ok(Number.isNaN(parseCSV('t,a\n0,').rows[0][1]))
 console.log('Window selection and CSV checks passed')
+
+const { attenuation } = require('./analysis')
+const before = fft(
+  t,
+  t.map((x) => 3 + 2 * Math.sin(36 * Math.PI * x)),
+).rms
+const after = fft(
+  t,
+  t.map((x) => -10 + Math.sin(36 * Math.PI * x)),
+).rms
+assert.ok(Math.abs(before - Math.SQRT2) < 1e-10)
+assert.ok(Math.abs(attenuation(before, after).percent - 50) < 1e-10)
+assert.ok(Math.abs(attenuation(before, after).db - 6.02059991328) < 1e-9)
+assert.equal(attenuation(1, 2).percent, -100)
+assert.equal(attenuation(1, 0).db, Infinity)
+assert.equal(attenuation(0, 1), null)
+assert.equal(
+  fft(
+    t,
+    t.map(() => 0.1),
+  ).rms,
+  0,
+)
+console.log('AC RMS and attenuation passed')

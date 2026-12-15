@@ -42,3 +42,14 @@ Run **node test.js** with Node 22 or later. Checks cover synthetic tones, DC, in
 ## License
 
 [MIT](LICENSE)
+
+## 抑振前后对比
+
+先为抑振前的数据选窗并点击「保留当前组」，再载入抑振后的数据或选取另一段时间。在「抑振前」下拉框中选择基准组，当前组代表抑振后。图中的圆点标注当前组的非零频率主峰。
+
+- 每组 RMS 使用选区内去均值后的全部样本计算，不加 Hann 窗。频谱上的单个峰值不能替代这个指标。
+- 衰减率 = (1 − 后 RMS / 前 RMS) × 100%，衰减量 = 20 log₁₀(前 RMS / 后 RMS) dB。振幅减半对应 50% 和约 6.02 dB。负值表示增强。
+- 基准为零时比值无定义。基准非零、当前为零时显示 100% 和 ∞ dB，表示所选数字信号没有交流分量。
+- 比较前请确认测点、信号单位、传感器增益、测量带宽与激励条件一致。软件无法自动判断工况是否可比。
+
+For an optional browser regression test, install Python Playwright and Chromium (python -m pip install playwright, then python -m playwright install chromium). Run python browser_test.py from the repository root. Set BROWSER_CHANNEL to msedge to use an installed Edge browser.

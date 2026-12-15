@@ -124,6 +124,21 @@
     label {
       max-width: 100%;
     }
+    #compare[hidden] {
+      display: none;
+    }
+    #compare {
+      padding: 14px;
+      margin: 4px 0 16px;
+      background: #e8f5f2;
+      border-radius: 9px;
+    }
+    #baseline {
+      max-width: min(350px, 60vw);
+    }
+    #change {
+      font-weight: 600;
+    }
   </style>
   <header>
     <h1>Beam Spectrum <small>振动分析 · 离线版</small></h1>
@@ -164,6 +179,14 @@
     </section>
     <canvas id="plot"></canvas>
     <div id="groups"></div>
+    <section id="compare" hidden>
+      <b>去均值 RMS 对比</b>
+      <label
+        >抑振前
+        <select id="baseline"></select
+      ></label>
+      <output id="change" aria-live="polite"></output>
+    </section>
     <nav>
       <button id="pin">保留当前组</button><button id="save">导出频谱 CSV</button
       ><small>保留后可打开其他文件对比，最多保留 3 组。刷新页面后清空。</small>

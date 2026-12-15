@@ -13,7 +13,9 @@ function spectrum(t, y) {
   const N = 2 ** Math.ceil(Math.log2(n)),
     a = new Float64Array(N),
     b = new Float64Array(N)
-  const mean = y.reduce((s, v) => s + v, 0) / n
+  // Center relative to the first sample to keep constant decimals exactly zero.
+  const mean = y[0] + y.reduce((s, v) => s + (v - y[0]), 0) / n
+  const rms = Math.sqrt(y.reduce((s, v) => s + (v - mean) ** 2, 0) / n)
   let sum = 0
   for (let i = 0; i < n; i++) {
     const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1))
@@ -46,6 +48,6 @@ function spectrum(t, y) {
     (_, i) => (Math.hypot(a[i], b[i]) * (i && i < N / 2 ? 2 : 1)) / sum,
   )
   const peak = amp.reduce((best, v, i) => (i && v > amp[best] ? i : best), 1)
-  return { amp, df: 1 / (dt * N), peak }
+  return { rms, amp, df: 1 / (dt * N), peak }
 }
 if (typeof module !== 'undefined') module.exports = spectrum
