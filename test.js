@@ -47,6 +47,16 @@ assert.deepEqual(parseCSV('\uFEFFt,a\r\n0,1\r\n1,2').rows, [
   [1, 2],
 ])
 assert.ok(Number.isNaN(parseCSV('t,a\n0,').rows[0][1]))
+assert.deepEqual(
+  parseCSV('\uFEFF"t","beam, ""X"""\r\n"0","-1.25e-3"\r\n1, "2"'),
+  { names: ['t', 'beam, "X"'], rows: [[0, -0.00125], [1, 2]], firstRow: 2 },
+)
+assert.equal(parseCSV('\n\nt,a\n0,1').firstRow, 4)
+assert.throws(() => parseCSV('\nt,a\n0,1,2'), /第 3 行/)
+assert.ok(Number.isNaN(parseCSV('t,a\n0,""').rows[0][1]))
+assert.throws(() => parseCSV('t,"t"\n0,1'), /表头/)
+for (const row of ['0,"1', '0,"1"x', '0,1"2'])
+  assert.throws(() => parseCSV('t,a\n0,1\n' + row), /第 3 行.*引号/)
 console.log('Window selection and CSV checks passed')
 
 const { attenuation } = require('./analysis')

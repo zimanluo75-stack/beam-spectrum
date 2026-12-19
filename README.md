@@ -9,8 +9,8 @@ Compare vibration recordings locally in a modern browser. No server, account, or
 1. 下载并解压 [项目 ZIP](https://github.com/zimanluo75-stack/beam-spectrum/archive/refs/heads/main.zip)，保持文件在同一目录，打开 index.html。
 2. 内置示例以 512 Hz 采样。1 到 5 秒之间有两种振动，分别为 18 Hz（幅值 2）和 46 Hz（幅值 0.4）。点击「全段」并与「自动选窗」对照，观察低幅值背景对频谱的影响。
 3. 点击「打开 CSV」，选择时间列（秒）和信号列。拖动时域波形可直接计算选区，也可填写起止时间并点击「重新计算」。两端采样点均计入。
-4. 点击「保留当前组」，再打开另一个文件或调整信号、区间。最多可将当前组与另外三组叠加。刷新会清空保留组。
-5. 导出的 CSV 按图例从上到下编号，第一组是当前结果。每组保留自己的频率轴，按 group 和 frequency_Hz 读取。文件名与信号名未写入导出文件，请另行记录。
+4. 点击「保留当前组」后，切换同一文件的信号列可沿用起止时间。打开新文件或更换时间列会重置为全段。最多可将当前组与另外三组叠加。刷新会清空保留组。
+5. 图例、基准下拉框与导出 CSV 使用相同的组号，第一组是当前结果。切换或移除组后会重新编号。每组保留自己的频率轴，按 group 和 frequency_Hz 读取。文件名、时间列名与信号名未写入导出文件，请另行记录。
 
 请使用单位一致的信号。窗长不同会影响频率分辨率，比较峰值时尽量保持相近的分析时长。
 
@@ -18,12 +18,14 @@ Compare vibration recordings locally in a modern browser. No server, account, or
 
 Open index.html, load a CSV, select time and signal, then drag across the waveform. Pin a spectrum with 保留当前组 before switching files. Export with 导出频谱 CSV.
 
-Use unique headers, plain comma-separated fields without quoting, and at least 16 finite samples. Time in seconds must increase strictly. The FFT accepts sampling intervals within 1% of their mean. Example excerpt follows.
+Use unique headers and at least 16 finite samples. Fields may be enclosed in double quotes. Inside a quoted field, write a literal double quote twice. Each record must fit on one line. Time in seconds must increase strictly. The FFT accepts sampling intervals within 1% of their mean. Example excerpt follows.
 
     time_s,beam_a
     0,0
     0.002,0.52
     0.004,0.91
+
+支持用双引号包住数值或含逗号的表头，例如 `"时间","加速度, X"`。每条记录占一行。时间列或信号列有空值、非数值时，页面会提示首个出错的行号和列名。未选中的列可以留空，但每行列数须与表头一致。
 
 ## 自动选窗的边界
 

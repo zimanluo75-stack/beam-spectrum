@@ -1,22 +1,36 @@
+// Records occupy one line. Match at the current offset so broken quotes
+// cannot silently shift subsequent channels into the wrong columns.
+function csvFields(line, row) {
+  if (!line.includes('"')) return line.split(',')
+  const field = /(?:[ \t]*"((?:[^"]|"")*)"[ \t]*|([^",]*))(,|$)/y
+  const result = []
+  while (true) {
+    const match = field.exec(line)
+    if (!match) throw Error('第 ' + row + ' 行引号格式错误')
+    const [, quoted, plain, separator] = match
+    result.push(quoted === undefined ? plain : quoted.replaceAll('""', '"'))
+    if (!separator) return result
+  }
+}
+
 function parseCSV(text) {
-  const lines = text.trim().split(/\r?\n/)
-  const names = lines
-    .shift()
-    .split(',')
-    .map((s) => s.trim())
+  const lines = text.trimEnd().replace(/^\uFEFF/, '').split(/\r?\n/)
+  const header = Math.max(0, lines.findIndex((line) => line.trim()))
+  const names = csvFields(lines[header], header + 1).map((s) => s.trim())
   if (
     names.length < 2 ||
     names.some((n) => !n) ||
     new Set(names).size !== names.length
   )
     throw Error('需要至少两个名称不同的表头')
-  const rows = lines.map((line, i) => {
-    const fields = line.split(',')
+  const firstRow = header + 2
+  const rows = lines.slice(header + 1).map((line, i) => {
+    const fields = csvFields(line, firstRow + i)
     if (fields.length !== names.length)
-      throw Error('第 ' + (i + 2) + ' 行列数不符')
+      throw Error('第 ' + (firstRow + i) + ' 行列数不符')
     return fields.map((s) => (s.trim() ? Number(s) : NaN))
   })
-  return { names, rows }
+  return { names, rows, firstRow }
 }
 
 // Find a contiguous run of strong, narrow-band blocks with similar amplitude.

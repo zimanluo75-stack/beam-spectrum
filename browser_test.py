@@ -57,9 +57,62 @@ with sync_playwright() as p:
     recording('after.csv',.25)
     page.select_option('#baseline',index=1)
     assert '50%' in page.inner_text('#change')
+    assert page.inner_text('#baseline option:checked').startswith('第 3 组')
+    assert 'half.csv' in page.inner_text('article:nth-child(3)')
     page.select_option('#baseline',index=2)
     assert '无法计算' in page.inner_text('#change')
     assert not errors,errors
     print('Comparison checks passed')
+
+    page.reload()
+    # Only the first second is attenuated. Including the rest reverses the result.
+    data = ['t,before,after,other_time,bad']
+    for i in range(512):
+        x = math.sin(math.pi * i / 4)
+        data.append(f'{i/256},{x},{x * (.5 if i < 256 else 3)},{i/512},')
+    page.set_input_files('#file', dict(name='channels.csv', mimeType='text/csv',
+                                       buffer='\n'.join(data).encode()))
+    page.get_by_text('channels.csv', exact=True).wait_for()
+    page.fill('#end', str(255/256))
+    page.click('#run')
+    page.click('#pin')
+    page.select_option('#signal', label='after')
+    assert page.input_value('#end') == str(255/256)
+    assert '50%' in page.inner_text('#change')
+    assert '256 点' in page.inner_text('#result')
+    with page.expect_download() as download:
+        page.click('#save')
+    with open(download.value.path()) as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 2 * 129
+    assert {float(row['end_s']) for row in rows} == {255/256}
+    page.select_option('#signal', label='bad')
+    assert '第 2 行' in page.inner_text('#status')
+    assert all(page.is_disabled('#' + key) for key in ('full', 'auto', 'run', 'pin', 'save'))
+    page.select_option('#signal', label='after')
+    assert '50%' in page.inner_text('#change')
+    page.select_option('#signal', label='t')
+    assert '不同的列' in page.inner_text('#status')
+    assert page.is_disabled('#full')
+    page.select_option('#signal', label='after')
+    assert '50%' in page.inner_text('#change')
+    page.select_option('#time', label='other_time')
+    assert page.input_value('#end') == str(511/512)
+    assert '512 点' in page.inner_text('#result')
+    page.select_option('#signal', label='before')
+    page.fill('#end', str(255/256))
+    page.click('#run')
+    assert page.locator('article').count() == 2
+    assert '采样率不同' in page.inner_text('#change')
+    assert 'other_time' in page.inner_text('#groups')
+    quoted = '"time","beam, X"\n' + '\n'.join(f'"{i/128}","{i%2}"' for i in range(128))
+    page.set_input_files('#file', dict(name='quoted.csv', mimeType='text/csv',
+                                       buffer=quoted.encode()))
+    page.get_by_text('quoted.csv', exact=True).wait_for()
+    assert '128 点' in page.inner_text('#result')
+    assert 'beam, X' in page.inner_text('#groups')
+    assert page.evaluate('document.documentElement.scrollWidth<=375')
+    assert not errors, errors
+    print('Channel switching, export and quoted CSV checks passed')
 
     browser.close()

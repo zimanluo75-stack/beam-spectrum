@@ -4,6 +4,7 @@ const fmt = (x) => String(+x.toPrecision(6))
 let data,
   t = [],
   y = [],
+  hasRange = false,
   current = null,
   pinned = [],
   drag = null
@@ -91,7 +92,8 @@ function same(g) {
   return (
     current &&
     g.source === current.source &&
-    g.name === current.name &&
+    g.timeColumn === current.timeColumn &&
+    g.signalColumn === current.signalColumn &&
     g.start === current.start &&
     g.end === current.end
   )
@@ -108,9 +110,10 @@ function compareGroups() {
   const previous = select.value
   select.replaceChildren(
     ...options.map(
-      (g) =>
+      (g, i) =>
         new Option(
-          g.name + ' · ' + fmt(g.start) + '–' + fmt(g.end) + ' s',
+          '第 ' + (i + 2) + ' 组 · ' + g.name + ' · ' +
+            fmt(g.start) + '–' + fmt(g.end) + ' s',
           g.id,
         ),
     ),
@@ -148,7 +151,9 @@ function render() {
     const row = document.createElement('article'),
       label = document.createElement('strong')
     label.style.color = colors[i]
-    label.textContent = (g === current ? '当前 · ' : '') + g.name
+    label.textContent =
+      (current ? '第 ' + (i + 1) + ' 组' + (i ? '' : '（当前）') : '已保留') +
+      ' · ' + g.name
     const peak = g.amp[g.peak]
       ? fmt(g.peak * g.df) + ' Hz　幅值 ' + fmt(g.amp[g.peak])
       : '无交流分量'
@@ -177,6 +182,8 @@ function render() {
     : ''
   $('save').disabled = !current
   $('pin').disabled = !current || pinned.length >= 3 || pinned.some(same)
+  for (const id of ['start', 'end', 'run', 'auto', 'full'])
+    $(id).disabled = !t.length
 }
 function fail(e) {
   current = null
@@ -195,7 +202,9 @@ function run(note = '') {
     current = {
       ...spec,
       source: data.id,
-      name: data.name + ' / ' + $('signal').selectedOptions[0].text,
+      timeColumn: $('time').value,
+      signalColumn: $('signal').value,
+      name: `${data.name} / ${data.names[$('signal').value]}（时间 ${data.names[$('time').value]}）`,
       start: t[i],
       end: t[j],
       n: j - i + 1,
@@ -213,25 +222,38 @@ function selectRange(a, b, note) {
   $('end').value = b
   run(note)
 }
-function columns() {
+function columns(resetRange) {
   t = []
   y = []
+  drag = null
+  if (resetRange) {
+    hasRange = false
+    $('start').value = $('end').value = ''
+  }
   try {
     const i = +$('time').value,
       j = +$('signal').value
     if (i === j) throw Error('时间和信号请选择不同的列')
-    const times = data.rows.map((r) => r[i]),
-      values = data.rows.map((r) => r[j])
-    if (
-      !times.every(Number.isFinite) ||
-      !values.every(Number.isFinite) ||
-      times.some((x, k) => k && x <= times[k - 1]) ||
-      times.length < 16
-    )
-      throw Error('请选择有效数值列，时间须严格递增，至少 16 点')
+    if (data.rows.length < 16) throw Error('至少需要 16 个采样点')
+    const times = [],
+      values = []
+    for (const [k, row] of data.rows.entries()) {
+      if (!Number.isFinite(row[i]) || !Number.isFinite(row[j])) {
+        const column = Number.isFinite(row[i]) ? j : i
+        throw Error(`第 ${data.firstRow + k} 行「${data.names[column]}」缺少有效数值`)
+      }
+      if (k && row[i] <= times[k - 1])
+        throw Error('第 ' + (data.firstRow + k) + ' 行时间未严格递增，请检查时间列')
+      times.push(row[i])
+      values.push(row[j])
+    }
     t = times
     y = values
-    selectRange(t[0], t.at(-1))
+    if (hasRange) run('已沿用原分析区间。点击「全段」可重新选取全部数据。')
+    else {
+      hasRange = true
+      selectRange(t[0], t.at(-1))
+    }
   } catch (e) {
     fail(e)
   }
@@ -243,7 +265,7 @@ function load(name, text) {
     for (const id of ['time', 'signal'])
       $(id).replaceChildren(...data.names.map((v, i) => new Option(v, i)))
     $('signal').selectedIndex = Math.max(1, data.names.indexOf('beam_a'))
-    columns()
+    columns(true)
   } catch (e) {
     $('status').textContent = '未加载 ' + name + '，仍显示原数据。' + e.message
   }
@@ -266,7 +288,8 @@ $('auto').onclick = () => {
     $('status').textContent = e.message + '。选区未改变。'
   }
 }
-for (const id of ['time', 'signal']) $(id).onchange = columns
+$('time').onchange = () => columns(true)
+$('signal').onchange = () => columns(false)
 for (const id of ['start', 'end'])
   $(id).oninput = () => fail(Error('参数已变更，请重新计算'))
 $('pin').onclick = () => {
